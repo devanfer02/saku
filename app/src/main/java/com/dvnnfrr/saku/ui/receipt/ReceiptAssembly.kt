@@ -15,11 +15,9 @@ import com.dvnnfrr.saku.receipt.readableItemName
 import com.dvnnfrr.saku.receipt.spreadOverItems
 import com.dvnnfrr.saku.ui.entry.EntryTag
 import com.dvnnfrr.saku.ui.entry.entryTagsOf
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 
 /*
@@ -50,6 +48,10 @@ data class ReceiptChoices(
     val accountId: Long? = null,
     /** Null keeps the tags of the last receipt save. */
     val tags: List<EntryTag>? = null,
+    /** The day the rows save on; null keeps today. The date printed on the receipt is not used. */
+    val date: LocalDate? = null,
+    /** Item keys the user removed from this scan, misread lines for example. Nothing is deleted. */
+    val removed: Set<String> = emptySet(),
 )
 
 /** What the last receipt save used, offered as this one's defaults. */
@@ -99,6 +101,7 @@ data class ReceiptUiState(
     val store: String? = null,
     /** The app or shop the screen's labels named (`GoFood`, `Indomaret`); null when unknown. */
     val source: String? = null,
+    /** The day the rows save on: the user's pick, else today. Null only before the first assembly. */
     val date: LocalDate? = null,
     val total: Money? = null,
     /** Other amounts on the receipt, to put in the total's place in one tap. */
@@ -156,6 +159,10 @@ data class ReceiptUiState(
  *   under the category picked, else the store's from history, else the one holding the
  *   largest share of the items. The gap row likewise takes its own note's, else the store's.
  * - The account is the pick, else the last receipt's, else the first active one.
+ * - The date is the pick, else [today]; never the date read off the receipt, which OCR
+ *   misreads and which the owner did not want as the default.
+ * - Items the user removed leave the list, the check and the discount spread, as if the
+ *   line had not been read.
  */
 fun assembleReceipt(
     reading: ReceiptReading,
@@ -165,6 +172,7 @@ fun assembleReceipt(
     accounts: List<Account>,
     allTags: List<Tag>,
     defaults: ReceiptDefaults,
+    today: LocalDate,
     photos: Int,
     readingPhoto: Boolean,
     unreadable: Boolean = false,
@@ -174,13 +182,14 @@ fun assembleReceipt(
     val activeIds = active.map { it.id }.toSet()
     val nameOf = { id: Long? -> active.firstOrNull { it.id == id }?.name }
     val fromStore = storeCategory(reading.store, reading.source?.label, dictionary, activeIds)
+    val kept = withoutRemoved(reading, choices.removed)
 
     val spread = spreadOverItems(
-        nets = reading.items.map { it.net },
-        discount = reading.receiptDiscounts.sum(),
-        additions = reading.additions.sum(),
+        nets = kept.items.map { it.net },
+        discount = kept.receiptDiscounts.sum(),
+        additions = kept.additions.sum(),
     )
-    val items = reading.items.mapIndexed { i, item ->
+    val items = kept.items.mapIndexed { i, item ->
         val key = itemKey(item.name)
         val draft = readableItemName(item.name, learned)
         val name = choices.nameByItem[key]?.trim()?.takeIf { it.isNotEmpty() } ?: draft
@@ -206,10 +215,10 @@ fun assembleReceipt(
 
     val total = choices.total ?: reading.total
     val chips = (listOfNotNull(reading.total) + reading.otherAmounts).distinct().filterNot { it == total }
-    val check = if (total != null && items.isNotEmpty()) ReceiptCheck(reading.itemsNet, total) else null
+    val check = if (total != null && items.isNotEmpty()) ReceiptCheck(kept.itemsNet, total) else null
     val recordAs = if (items.isEmpty()) RecordAs.ONE_ROW else choices.recordAs
 
-    val oneRowAmount = total ?: reading.itemsNet.takeIf { items.isNotEmpty() }
+    val oneRowAmount = total ?: kept.itemsNet.takeIf { items.isNotEmpty() }
     val oneRowCategory = choices.oneRowCategoryId?.takeIf { it in activeIds } ?: fromStore ?: largestShare(items)
     val gapCategory = choices.gapCategoryId?.takeIf { it in activeIds }
         ?: dictionary[itemKey(gapNote(reading.store))]?.takeIf { it in activeIds }
@@ -227,7 +236,7 @@ fun assembleReceipt(
         unreadable = unreadable,
         store = reading.store,
         source = reading.source?.label,
-        date = reading.date,
+        date = choices.date ?: today,
         total = total,
         chips = chips.take(MAX_CHIPS),
         items = items,
@@ -270,22 +279,19 @@ private fun largestShare(items: List<ReceiptItemUi>): Long? =
         .maxByOrNull { (_, rows) -> rows.sumOf { it.amount.rupiah } }
         ?.key
 
-/**
- * The day the rows are saved on: the receipt's date when it was read and lies within the
- * last year, else [today]. A date further back is more likely a misread than a receipt
- * kept for a year.
- */
-fun receiptDay(date: LocalDate?, today: LocalDate): LocalDate =
-    date?.takeIf { it <= today && it > today.minus(1, DateTimeUnit.YEAR) } ?: today
+/** [reading] without the items whose [itemKey] the user removed; discounts and additions stay. */
+internal fun withoutRemoved(reading: ReceiptReading, removed: Set<String>): ReceiptReading =
+    if (removed.isEmpty()) reading else reading.copy(items = reading.items.filterNot { itemKey(it.name) in removed })
 
 /**
- * The rows Save writes, all on [receiptDay] at the scan's time of day, on the chosen
+ * The rows Save writes, all on the state's date (today unless the user picked another) at
+ * the scan's time of day, on the chosen
  * account. Empty when there is nothing to save. Rows with no category are written as they
  * are; the screen asks for the missing categories before it gets here.
  */
 fun receiptRows(state: ReceiptUiState, scannedAt: LocalDateTime, zone: TimeZone): List<NewTransaction> {
     val account = state.account ?: return emptyList()
-    val day = receiptDay(state.date, scannedAt.date)
+    val day = state.date ?: scannedAt.date
     val at = LocalDateTime(day, scannedAt.time).toInstant(zone)
     fun row(amount: Money, categoryId: Long?, note: String?) =
         NewTransaction(at, TxnType.EXPENSE, amount, account.id, categoryId, note?.takeIf { it.isNotBlank() })

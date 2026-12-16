@@ -195,7 +195,47 @@ class ReceiptViewModelTest {
         assertEquals(4, saved.size)
         assertEquals(148_800L, saved.sumOf { it.amount.rupiah })
         assertTrue(saved.all { it.categoryId == makan && it.accountId == card })
-        assertEquals(LocalDate(2026, 10, 30), vm.savedDay.value)
+        assertEquals(LocalDate(2026, 10, 31), vm.savedDay.value)
+    }
+
+    @Test
+    fun `a scan saves on today, not on the date printed on the receipt`() = runTest(dispatcher) {
+        val (_, makan) = seed()
+        // The top part prints 30/10/2026; the clock says 31 Oct.
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(LocalDate(2026, 10, 31), vm.state.value.date)
+
+        vm.save()
+        advanceUntilIdle()
+        vm.useForAllUnset(makan)
+        advanceUntilIdle()
+
+        val today = LocalDateTime(2026, 10, 31, 19, 45).toInstant(zone)
+        assertTrue(transactions.all().all { it.occurredAt == today })
+        assertEquals(LocalDate(2026, 10, 31), vm.savedDay.value)
+    }
+
+    @Test
+    fun `a picked date and a removed item are what the save writes`() = runTest(dispatcher) {
+        val (_, makan) = seed()
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.setDate(LocalDate(2026, 10, 20))
+        vm.removeItem("MINYAK GORENG 2L")
+        advanceUntilIdle()
+        assertEquals(listOf("Indomie Goreng Special", "Beras Premium 5KG"), vm.state.value.items.map { it.name })
+
+        vm.save()
+        advanceUntilIdle()
+        vm.useForAllUnset(makan)
+        advanceUntilIdle()
+
+        val saved = transactions.all()
+        assertEquals(setOf("Indomie Goreng Special ×5", "Beras Premium 5KG"), saved.map { it.note }.toSet())
+        assertEquals(88_000L, saved.sumOf { it.amount.rupiah })
+        assertTrue(saved.all { it.occurredAt == LocalDateTime(2026, 10, 20, 19, 45).toInstant(zone) })
+        assertEquals(LocalDate(2026, 10, 20), vm.savedDay.value)
     }
 
     @Test

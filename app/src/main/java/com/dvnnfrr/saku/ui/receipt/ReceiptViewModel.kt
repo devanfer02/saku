@@ -78,7 +78,7 @@ class ReceiptViewModel(
     private val choices = MutableStateFlow(ReceiptChoices())
     private val categoryKind = CategoryKind.EXPENSE
 
-    /** The time of day every saved row carries: when the scan began. */
+    /** When the scan began: its date is the default day, its time of day every saved row's. */
     private val scannedAt: LocalDateTime = clock.now().toLocalDateTime(zone)
     private val defaults: ReceiptDefaults = loadDefaults()
 
@@ -121,6 +121,7 @@ class ReceiptViewModel(
                 accounts = lookups.accounts,
                 allTags = lookups.tags,
                 defaults = defaults,
+                today = scannedAt.date,
                 photos = photos.parts.size,
                 readingPhoto = photos.reading > 0,
                 unreadable = photos.unreadable,
@@ -183,6 +184,12 @@ class ReceiptViewModel(
     fun addLineToNote(line: String) = choices.update {
         it.copy(oneRowNote = appendToNote(it.oneRowNote ?: state.value.oneRowNote, line))
     }
+
+    /** The day the rows save on, from the date picker. */
+    fun setDate(date: LocalDate) = choices.update { it.copy(date = date) }
+
+    /** Takes item [key] out of this scan: a misread line, say. The rows left are spread again. */
+    fun removeItem(key: String) = choices.update { it.copy(removed = it.removed + key) }
 
     fun setAccount(id: Long) = choices.update { it.copy(accountId = id) }
 
@@ -262,7 +269,7 @@ class ReceiptViewModel(
                 val words = if (current.recordAs == RecordAs.PER_ITEM) learnedFrom(current) else LearnedWords.NONE
                 transactions.saveAll(rows, tagIds, words)
                 rememberDefaults(ReceiptDefaults(account.id, tagIds))
-                _savedDay.value = receiptDay(current.date, scannedAt.date)
+                _savedDay.value = current.date ?: scannedAt.date
             } finally {
                 writing = false
             }

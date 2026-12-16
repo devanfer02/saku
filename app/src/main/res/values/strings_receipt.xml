@@ -48,6 +48,8 @@
     <string name="receipt_item_change">Change name or category</string>
     <string name="receipt_item_name">Name</string>
     <string name="receipt_item_printed">Printed as %1$s</string>
+    <!-- The button that takes a misread item out of this scan; nothing saved is deleted. -->
+    <string name="receipt_item_remove">Remove %1$s</string>
 
     <!-- One row -->
     <string name="receipt_record_one">One row</string>
@@ -60,6 +62,8 @@
     <string name="receipt_line_spoken">Add to note: %1$s</string>
 
     <!-- Bottom bar -->
+    <string name="receipt_date">Date</string>
+    <string name="receipt_date_spoken">Date %1$s, change</string>
     <string name="receipt_account">Account</string>
     <string name="receipt_tags">Tags</string>
     <string name="receipt_no_tag">No tag</string>

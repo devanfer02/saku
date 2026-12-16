@@ -93,7 +93,7 @@ One row SHALL take, unless the user picks one, the category most used by expense
 - **THEN** One row shows Makan & Minum
 
 ### Requirement: Record as one row or one row per item
-The Receipt screen SHALL offer One row and One row per item. One row SHALL save one expense with the total as amount, the store as note and one chosen category. One row per item SHALL save one expense per item with its spread amount, the item name as note followed by ` ×n` when its quantity n is above 1, and its own category. Both SHALL use the receipt date when read and within the last year (else today), the scan time of day, and the chosen account, and SHALL save all rows in one database transaction. A reading with no items SHALL offer One row only.
+The Receipt screen SHALL offer One row and One row per item. One row SHALL save one expense with the total as amount, the store as note and one chosen category. One row per item SHALL save one expense per item with its spread amount, the item name as note followed by ` ×n` when its quantity n is above 1, and its own category. Both SHALL use the date on the screen's Date field, which starts at today and which the user can change with a date picker (a date printed on the receipt is not used), the scan time of day, and the chosen account, and SHALL save all rows in one database transaction. A reading with no items SHALL offer One row only.
 
 #### Scenario: Per item
 - **WHEN** the user saves the six items of the card-discount example per item to Card
@@ -110,6 +110,21 @@ The Receipt screen SHALL offer One row and One row per item. One row SHALL save 
 #### Scenario: Write fails
 - **WHEN** saving fails part-way
 - **THEN** no row from that receipt is saved
+
+#### Scenario: Date defaults to today (2.0.3)
+- **WHEN** the user scans a receipt printed 30 Oct 2026 on 31 Oct 2026 and saves without touching the date
+- **THEN** every row is saved on 31 Oct 2026
+
+#### Scenario: Date changed
+- **WHEN** the user picks 20 Oct 2026 in the Date field and saves
+- **THEN** every row is saved on 20 Oct 2026 at the scan's time of day
+
+### Requirement: Remove a scanned item (2.0.3)
+Each item row SHALL have a remove button, a 48 dp target named "Remove <item name>". Removing an item SHALL take it out of the list, the check against the total, the receipt-discount spread and the rows saved, as if the line had not been read. It SHALL survive Add next part. Nothing in the database SHALL change until Save.
+
+#### Scenario: Misread line removed
+- **WHEN** the user removes DETERJEN 1.8KG from the card-discount example
+- **THEN** five items remain, the Rp 20.000 discount spreads over them by largest remainder, they net to Rp 161.200, and the check shows Rp 44.900 short
 
 ### Requirement: Tag the receipt's rows
 The Receipt screen SHALL have an optional tag for all rows it saves, defaulting to the tag used on the last receipt save. The user SHALL be able to change or clear it.

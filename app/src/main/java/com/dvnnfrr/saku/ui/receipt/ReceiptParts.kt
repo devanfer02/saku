@@ -17,8 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Switch
@@ -221,18 +223,22 @@ internal fun SectionTitle(text: String) {
 
 /**
  * One item. TalkBack hears one node, "MINYAK GORENG 2L, Rp 38.900, Makan & Minum", and a
- * double tap opens its category choice.
+ * double tap opens its category choice. The trailing button removes the item from this
+ * scan, for a line read wrongly; it is its own node, "Remove MINYAK GORENG 2L".
  */
 @Composable
-internal fun ItemRow(item: ReceiptItemUi, onClick: () -> Unit) {
+internal fun ItemRow(item: ReceiptItemUi, onClick: () -> Unit, onRemove: () -> Unit) {
     val spacing = SakuTheme.spacing
     val colors = SakuTheme.colors
     val category = item.categoryName ?: stringResource(R.string.receipt_item_spoken_unset)
     val spoken = stringResource(R.string.receipt_item_spoken, item.note, formatIdr(item.amount), category)
     val changeLabel = stringResource(R.string.receipt_item_change)
+    val removeLabel = stringResource(R.string.receipt_item_remove, item.name)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().heightIn(min = spacing.rowMinHeight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ItemDetails(item, Modifier.weight(1f)
             .heightIn(min = spacing.rowMinHeight)
             .clickable(onClickLabel = changeLabel, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
@@ -240,9 +246,18 @@ internal fun ItemRow(item: ReceiptItemUi, onClick: () -> Unit) {
                 role = Role.Button
                 onClick(label = changeLabel) { onClick(); true }
             }
-            .padding(horizontal = spacing.screen, vertical = spacing.sm),
-        verticalAlignment = Alignment.Top,
-    ) {
+            .padding(start = spacing.screen, top = spacing.sm, bottom = spacing.sm))
+        IconButton(onClick = onRemove, modifier = Modifier.padding(end = spacing.xs)) {
+            Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = removeLabel, tint = colors.ink2)
+        }
+    }
+}
+
+@Composable
+private fun ItemDetails(item: ReceiptItemUi, modifier: Modifier) {
+    val spacing = SakuTheme.spacing
+    val colors = SakuTheme.colors
+    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f).padding(end = spacing.md)) {
             Text(item.name, style = SakuTheme.typography.bodyStrong, color = colors.ink)
             if (item.quantity > 1) {
