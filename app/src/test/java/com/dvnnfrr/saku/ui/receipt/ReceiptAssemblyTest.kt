@@ -11,6 +11,8 @@ import com.dvnnfrr.saku.domain.TxnType
 import com.dvnnfrr.saku.receipt.ReceiptItem
 import com.dvnnfrr.saku.receipt.ReceiptReading
 import com.dvnnfrr.saku.receipt.ReceiptSource
+import com.dvnnfrr.saku.receipt.itemKey
+import com.dvnnfrr.saku.receipt.spreadOverItems
 import com.dvnnfrr.saku.ui.entry.EntryTag
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -74,6 +76,7 @@ class ReceiptAssemblyTest {
         accounts = accounts,
         allTags = listOf(grocery),
         defaults = defaults,
+        today = scannedAt.date,
         photos = 1,
         readingPhoto = false,
     )
@@ -94,20 +97,58 @@ class ReceiptAssemblyTest {
     }
 
     @Test
-    fun `rows land on the receipt's day at the scan's time`() {
-        val rows = receiptRows(assemble(), scannedAt, zone)
+    fun `the date defaults to today, not the date printed on the receipt`() {
+        val state = assemble()
+        val rows = receiptRows(state, scannedAt, zone)
 
-        assertEquals(LocalDateTime(2026, 10, 30, 19, 45).toInstant(zone), rows.first().occurredAt)
+        assertEquals(LocalDate(2026, 10, 31), state.date)
+        assertTrue(rows.all { it.occurredAt == LocalDateTime(2026, 10, 31, 19, 45).toInstant(zone) })
     }
 
     @Test
-    fun `a date in the future or over a year back saves today`() {
-        val today = LocalDate(2026, 10, 31)
+    fun `a picked date is the day every row saves on, at the scan's time`() {
+        val picked = LocalDate(2026, 10, 12)
+        val perItem = assemble(choices = ReceiptChoices(date = picked, gapRow = true))
+        val oneRow = assemble(choices = ReceiptChoices(date = picked, recordAs = RecordAs.ONE_ROW))
+        val at = LocalDateTime(2026, 10, 12, 19, 45).toInstant(zone)
 
-        assertEquals(today, receiptDay(LocalDate(2026, 11, 2), today))
-        assertEquals(today, receiptDay(LocalDate(2025, 10, 31), today))
-        assertEquals(LocalDate(2025, 11, 1), receiptDay(LocalDate(2025, 11, 1), today))
-        assertEquals(today, receiptDay(null, today))
+        assertEquals(picked, perItem.date)
+        assertTrue(receiptRows(perItem, scannedAt, zone).all { it.occurredAt == at })
+        assertEquals(listOf(at), receiptRows(oneRow, scannedAt, zone).map { it.occurredAt })
+    }
+
+    @Test
+    fun `a removed item leaves the list, and the discount spreads over the rest`() {
+        val state = assemble(choices = ReceiptChoices(removed = setOf("DETERJEN 1.8KG")))
+        val rows = receiptRows(state, scannedAt, zone)
+
+        assertEquals(5, state.items.size)
+        assertFalse(state.items.any { it.printed == "DETERJEN 1.8KG" })
+        // The 20.000 card discount, by largest remainder over the five left.
+        val nets = listOf(15_500L, 38_900L, 72_500L, 32_400L, 21_900L).map(::Money)
+        assertEquals(spreadOverItems(nets, Money(20_000)), state.items.map { it.amount })
+        assertEquals(161_200L, rows.sumOf { it.amount.rupiah })
+    }
+
+    @Test
+    fun `a removed item reopens the check against the total and offers the gap row`() {
+        val state = assemble(choices = ReceiptChoices(removed = setOf("DETERJEN 1.8KG")))
+
+        assertEquals(Money(161_200), state.check!!.itemsNet)
+        assertEquals(Money(44_900), state.check!!.difference)
+        assertEquals(Money(44_900), state.gap)
+        assertTrue(state.gapRowOffered)
+    }
+
+    @Test
+    fun `removing every item leaves one row of the total`() {
+        val all = cardDiscount.items.map { itemKey(it.name) }.toSet()
+        val state = assemble(choices = ReceiptChoices(removed = all))
+
+        assertTrue(state.items.isEmpty())
+        assertNull(state.check)
+        assertEquals(RecordAs.ONE_ROW, state.recordAs)
+        assertEquals(Money(206_100), state.oneRowAmount)
     }
 
     @Test
@@ -132,7 +173,7 @@ class ReceiptAssemblyTest {
     fun `a dictionary category that was archived is not offered`() {
         val state = assembleReceipt(
             cardDiscount, ReceiptChoices(), mapOf("MINYAK GORENG 2L" to 9L),
-            listOf(makan), listOf(cash), emptyList(), ReceiptDefaults(), 1, false,
+            listOf(makan), listOf(cash), emptyList(), ReceiptDefaults(), scannedAt.date, 1, false,
         )
 
         assertNull(state.items[1].categoryId)
@@ -353,7 +394,7 @@ class ReceiptAssemblyTest {
     fun `a learned word is used on the next receipt`() {
         val state = assembleReceipt(
             cardDiscount, ReceiptChoices(), emptyMap(), listOf(makan), listOf(cash), emptyList(),
-            ReceiptDefaults(), 1, false, learned = com.dvnnfrr.saku.receipt.LearnedWords(words = mapOf("BERAS" to "Buris")),
+            ReceiptDefaults(), scannedAt.date, 1, false, learned = com.dvnnfrr.saku.receipt.LearnedWords(words = mapOf("BERAS" to "Buris")),
         )
 
         assertEquals("Buris Premium 5KG", state.items[2].name)

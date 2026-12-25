@@ -56,6 +56,7 @@ fun TokenReference(modifier: Modifier = Modifier) {
         Text("Accent", style = SakuTheme.typography.title, color = colors.ink)
         Swatch("accent", colors.accent)
         Swatch("accentWash", colors.accentWash)
+        Swatch("rangeBand", colors.rangeBand)
 
         Text("Direction", style = SakuTheme.typography.title, color = colors.ink)
         Swatch("income", colors.income)

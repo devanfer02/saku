@@ -1,6 +1,7 @@
 package com.dvnnfrr.saku.ui.stats
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DateRangePickerState
@@ -70,8 +71,14 @@ fun RangePickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
+        // Material paints the span in secondaryContainer, which Saku maps to the same
+        // surfaceAlt as the dialog, so the days between start and end showed no band.
         DateRangePicker(
             state = state,
+            colors = DatePickerDefaults.colors(
+                dayInSelectionRangeContainerColor = SakuTheme.colors.rangeBand,
+                dayInSelectionRangeContentColor = SakuTheme.colors.ink,
+            ),
             title = { RangePickerTitle() },
             headline = { RangePickerHeadline(state) },
         )

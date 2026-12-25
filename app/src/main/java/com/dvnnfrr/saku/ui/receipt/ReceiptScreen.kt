@@ -63,6 +63,7 @@ import com.dvnnfrr.saku.domain.Money
 import com.dvnnfrr.saku.receipt.ReceiptItem
 import com.dvnnfrr.saku.receipt.ReceiptReading
 import com.dvnnfrr.saku.receipt.ReceiptSource
+import com.dvnnfrr.saku.ui.entry.DatePickerSheet
 import com.dvnnfrr.saku.ui.entry.NameDialog
 import com.dvnnfrr.saku.ui.entry.TagPicker
 import com.dvnnfrr.saku.ui.entry.TagsRow
@@ -75,8 +76,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.dvnnfrr.saku.ui.theme.SakuPreview
 import com.dvnnfrr.saku.ui.theme.SakuPreviewSurface
 import com.dvnnfrr.saku.ui.theme.SakuTheme
+import com.dvnnfrr.saku.ui.transactions.dateLabel
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.atTime
 
 /** Which bottom sheet is open. A string so it survives rotation in `rememberSaveable`. */
 private object Sheet {
@@ -107,6 +110,7 @@ fun ReceiptScreen(
     var sheet by rememberSaveable { mutableStateOf(Sheet.NONE) }
     var creatingFor by rememberSaveable { mutableStateOf<String?>(null) }
     var creatingAccount by rememberSaveable { mutableStateOf(false) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(savedDay) { savedDay?.let(onSaved) }
 
@@ -120,15 +124,27 @@ fun ReceiptScreen(
         onRecordAs = viewModel::setRecordAs,
         onPickTotal = viewModel::pickTotal,
         onOpenItem = { sheet = Sheet.ITEM + it },
+        onRemoveItem = viewModel::removeItem,
         onOpenOneRowCategory = { sheet = Sheet.ONE_ROW },
         onGapRow = viewModel::setGapRow,
         onOpenGapCategory = { sheet = Sheet.GAP },
         onAddLine = viewModel::addLineToNote,
+        onOpenDate = { pickingDate = true },
         onOpenAccount = { sheet = Sheet.ACCOUNT },
         onOpenTags = { sheet = Sheet.TAGS },
         onSave = viewModel::save,
         modifier = modifier,
     )
+
+    val date = state.date
+    if (pickingDate && date != null) {
+        // The entry sheet's date picker; the rows keep the scan's time of day.
+        DatePickerSheet(
+            initial = date.atTime(0, 0),
+            onPick = viewModel::setDate,
+            onDismiss = { pickingDate = false },
+        )
+    }
 
     val close = { sheet = Sheet.NONE }
     when {
@@ -300,10 +316,12 @@ fun ReceiptScreen(
     onRecordAs: (RecordAs) -> Unit,
     onPickTotal: (Money) -> Unit,
     onOpenItem: (String) -> Unit,
+    onRemoveItem: (String) -> Unit,
     onOpenOneRowCategory: () -> Unit,
     onGapRow: (Boolean) -> Unit,
     onOpenGapCategory: () -> Unit,
     onAddLine: (String) -> Unit,
+    onOpenDate: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenTags: () -> Unit,
     onSave: () -> Unit,
@@ -323,6 +341,7 @@ fun ReceiptScreen(
                     state = state,
                     onPickTotal = onPickTotal,
                     onOpenItem = onOpenItem,
+                    onRemoveItem = onRemoveItem,
                     onOpenOneRowCategory = onOpenOneRowCategory,
                     onGapRow = onGapRow,
                     onOpenGapCategory = onOpenGapCategory,
@@ -333,6 +352,7 @@ fun ReceiptScreen(
         ReceiptBottomBar(
             state = state,
             onRecordAs = onRecordAs,
+            onOpenDate = onOpenDate,
             onOpenAccount = onOpenAccount,
             onOpenTags = onOpenTags,
             onCamera = onCamera,
@@ -368,6 +388,7 @@ private fun ReceiptList(
     state: ReceiptUiState,
     onPickTotal: (Money) -> Unit,
     onOpenItem: (String) -> Unit,
+    onRemoveItem: (String) -> Unit,
     onOpenOneRowCategory: () -> Unit,
     onGapRow: (Boolean) -> Unit,
     onOpenGapCategory: () -> Unit,
@@ -402,8 +423,10 @@ private fun ReceiptList(
                     SectionTitle(pluralStringResource(R.plurals.receipt_items_title, state.items.size, state.items.size))
                 }
                 items(state.items, key = { "item-${it.key}" }) { item ->
-                    ItemRow(item = item, onClick = { onOpenItem(item.key) })
-                    HorizontalDivider(color = SakuTheme.colors.line, modifier = Modifier.padding(horizontal = spacing.screen))
+                    Column(modifier = Modifier.animateItem()) {
+                        ItemRow(item = item, onClick = { onOpenItem(item.key) }, onRemove = { onRemoveItem(item.key) })
+                        HorizontalDivider(color = SakuTheme.colors.line, modifier = Modifier.padding(horizontal = spacing.screen))
+                    }
                 }
                 if (state.gapRowOffered) {
                     item(key = "gap-row") {
@@ -439,6 +462,7 @@ internal fun receiptListIndexOf(state: ReceiptUiState, key: String): Int? {
 private fun ReceiptBottomBar(
     state: ReceiptUiState,
     onRecordAs: (RecordAs) -> Unit,
+    onOpenDate: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenTags: () -> Unit,
     onCamera: () -> Unit,
@@ -468,6 +492,16 @@ private fun ReceiptBottomBar(
                 modifier = modifier,
             )
         }
+    }
+    val date = state.date?.dateLabel().orEmpty()
+    val dateField: @Composable (Modifier) -> Unit = { modifier ->
+        BarField(
+            label = stringResource(R.string.receipt_date),
+            value = date,
+            spoken = stringResource(R.string.receipt_date_spoken, date),
+            onClick = onOpenDate,
+            modifier = modifier,
+        )
     }
     val account = state.account?.name.orEmpty()
     val accountField: @Composable (Modifier) -> Unit = { modifier ->
@@ -547,6 +581,7 @@ private fun ReceiptBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     recordAs(Modifier.weight(1.4f))
+                    dateField(Modifier.weight(1f))
                     accountField(Modifier.weight(1f))
                     tagsField(Modifier.weight(1f))
                     addPart(Modifier.weight(1.1f))
@@ -559,6 +594,7 @@ private fun ReceiptBottomBar(
                 ) {
                     recordAs(Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                        dateField(Modifier.weight(1f))
                         accountField(Modifier.weight(1f))
                         tagsField(Modifier.weight(1f))
                     }
@@ -606,6 +642,7 @@ private fun ReceiptScreenPreview() {
         accounts = listOf(card),
         allTags = emptyList(),
         defaults = ReceiptDefaults(),
+        today = LocalDate(2026, 10, 31),
         photos = 3,
         readingPhoto = false,
     )
@@ -613,8 +650,8 @@ private fun ReceiptScreenPreview() {
         ReceiptScreen(
             state = state,
             onBack = {}, onCamera = {}, onGallery = {}, onRecordAs = {}, onPickTotal = {},
-            onOpenItem = {}, onOpenOneRowCategory = {}, onGapRow = {}, onOpenGapCategory = {},
-            onAddLine = {}, onOpenAccount = {}, onOpenTags = {}, onSave = {},
+            onOpenItem = {}, onRemoveItem = {}, onOpenOneRowCategory = {}, onGapRow = {}, onOpenGapCategory = {},
+            onAddLine = {}, onOpenDate = {}, onOpenAccount = {}, onOpenTags = {}, onSave = {},
         )
     }
 }
@@ -643,6 +680,7 @@ private fun ReceiptOrderLargeFontPreview() {
         accounts = emptyList(),
         allTags = emptyList(),
         defaults = ReceiptDefaults(),
+        today = LocalDate(2026, 10, 31),
         photos = 1,
         readingPhoto = false,
     )
@@ -650,8 +688,8 @@ private fun ReceiptOrderLargeFontPreview() {
         ReceiptScreen(
             state = state,
             onBack = {}, onCamera = {}, onGallery = {}, onRecordAs = {}, onPickTotal = {},
-            onOpenItem = {}, onOpenOneRowCategory = {}, onGapRow = {}, onOpenGapCategory = {},
-            onAddLine = {}, onOpenAccount = {}, onOpenTags = {}, onSave = {},
+            onOpenItem = {}, onRemoveItem = {}, onOpenOneRowCategory = {}, onGapRow = {}, onOpenGapCategory = {},
+            onAddLine = {}, onOpenDate = {}, onOpenAccount = {}, onOpenTags = {}, onSave = {},
         )
     }
 }
