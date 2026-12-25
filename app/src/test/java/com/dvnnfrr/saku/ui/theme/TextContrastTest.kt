@@ -79,6 +79,29 @@ class TextContrastTest {
         assertTrue("Below 3:1: $failures", failures.isEmpty())
     }
 
+    /**
+     * A picked range must read as one block. The band is a graphic against the calendar's
+     * own ground, so it is held 1.25:1 off every surface a calendar sits on; `accentWash`,
+     * which painted it before, measured 1.0:1 on a dialog and the span disappeared.
+     */
+    @Test
+    fun `the range band stands off every calendar surface in both themes`() {
+        val failures = listOf("light" to LightSakuColors, "dark" to DarkSakuColors).flatMap { (theme, colors) ->
+            val grounds = backgrounds(colors) + ("surfaceAlt" to colors.surfaceAlt)
+            grounds.mapNotNull { (name, ground) ->
+                val ratio = contrast(colors.rangeBand, ground)
+                if (ratio >= BAND_FLOOR) null else "$theme rangeBand on $name: ${"%.2f".format(ratio)}"
+            }
+        }
+        assertTrue("Range band too faint: $failures", failures.isEmpty())
+    }
+
+    @Test
+    fun `ink on the range band reaches the text floor in both themes`() {
+        assertTrue(contrast(LightSakuColors.ink, LightSakuColors.rangeBand) >= FLOOR)
+        assertTrue(contrast(DarkSakuColors.ink, DarkSakuColors.rangeBand) >= FLOOR)
+    }
+
     @Test
     fun `ink3 is below the floor, which is why it carries no text`() {
         // If a palette change lifts ink3 over the floor this test is the reminder that
@@ -113,5 +136,6 @@ class TextContrastTest {
     private companion object {
         const val FLOOR = 4.5
         const val GRAPHIC_FLOOR = 3.0
+        const val BAND_FLOOR = 1.25
     }
 }

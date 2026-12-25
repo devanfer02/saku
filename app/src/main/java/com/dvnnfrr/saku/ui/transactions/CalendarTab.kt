@@ -265,7 +265,7 @@ private fun DayCell(
             // Seven columns on a 360dp screen give a 45dp cell, under the 48dp target
             // the rest of the app holds to; the height at least makes the 48.
             .sizeIn(minHeight = spacing.touchTarget)
-            .then(if (inRange) Modifier.background(colors.accentWash, band) else Modifier)
+            .then(if (inRange) Modifier.background(colors.rangeBand, band) else Modifier)
             // The ends carry an outline as well as the fill, so they read without colour.
             .then(
                 if (isRangeEnd) {
@@ -299,7 +299,9 @@ private fun DayCell(
             Text(
                 text = formatIdrCell(net),
                 style = SakuTheme.typography.caption,
-                color = netColor(net),
+                // Green and red fall under 4.5:1 on the band; the minus sign still tells
+                // a loss from a gain, so a day inside the range writes its net in ink.
+                color = if (inRange) colors.ink else netColor(net),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )

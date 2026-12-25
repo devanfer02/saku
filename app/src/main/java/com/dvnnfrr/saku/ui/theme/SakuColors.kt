@@ -29,6 +29,13 @@ data class SakuColors(
     val lineStrong: Color,
     val accent: Color,
     val accentWash: Color,
+    /**
+     * The days between a picked range's start and end. `accentWash` is too close to the
+     * surfaces a calendar sits on (1.0:1 against a dialog's `surfaceAlt`), so the span
+     * vanished. This one stands 1.25:1 or more off `background`, `surface` and
+     * `surfaceAlt` and keeps `ink` over 4.5:1 on it.
+     */
+    val rangeBand: Color,
     val income: Color,
     val expense: Color,
     val transfer: Color,
@@ -93,6 +100,7 @@ val LightSakuColors = SakuColors(
     lineStrong = Color(0xFFB9C2D4),
     accent = Color(0xFF1B5AD9),
     accentWash = Color(0xFFE6EDFC),
+    rangeBand = Color(0xFFC2D3F7),
     income = Color(0xFF0B7A5B),
     expense = Color(0xFFBF3B2E),
     transfer = Color(0xFF59637A),
@@ -130,6 +138,7 @@ val DarkSakuColors = SakuColors(
     lineStrong = Color(0xFF3A4668),
     accent = Color(0xFF6C9BF0),
     accentWash = Color(0xFF17233F),
+    rangeBand = Color(0xFF263E73),
     income = Color(0xFF3BC492),
     expense = Color(0xFFF0736A),
     transfer = Color(0xFF98A3BC),
